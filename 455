@@ -1,0 +1,179 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local AIM_RADIUS = 200
+local MAX_DISTANCE = 1000
+local BASE_STRENGTH = 0.05
+local MAX_STRENGTH = 0.2
+local LOS_CHECK = true
+
+local aimEnabled = true
+
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Window = WindUI:CreateWindow({
+    Title = "Very Hub",
+    Icon = "star",
+    Author = "ChaseJyOyOI , mwtdmjg",
+    Folder = "VexHub",
+    
+    Size = UDim2.fromOffset(450, 390),
+    Transparent = true,
+    Theme = "Dark",
+    Resizable = true,
+    SideBarWidth = 200,
+    BackgroundImageTransparency = 0.62,
+    HideSearchBar = true,
+    ScrollBarEnabled = false,
+
+    User = {
+        Enabled = true,
+        Anonymous = false,
+        Callback = function()
+            print("clicked")
+        end,
+    },
+})
+
+local CoreGui = game:GetService("CoreGui")
+
+local RobloxGui = CoreGui:WaitForChild("RobloxGui")
+
+local notifFrame = RobloxGui:FindFirstChild("NotificationFrame") or RobloxGui:FindFirstChild("SendNotificationInfo")
+if notifFrame then
+    notifFrame:Destroy()
+end
+
+RobloxGui.ChildAdded:Connect(function(child)
+    if child.Name == "NotificationFrame" then
+        child:Destroy()
+    end
+end)
+
+local Tab = Window:Tab({
+    Title = "Aimbot",
+    Icon = "Box",
+    Locked = false,
+})
+
+local Tab2 = Window:Tab({
+    Title = "Setting",
+    Icon = "Box",
+    Locked = false,
+})
+
+Window:Tag({
+    Title = "v1.6.6",
+    Icon = "github",
+    Color = Color3.fromHex("#30ff6a"),
+    Radius = 0,
+})
+
+local Button = Tab:Button({
+    Title = "Aimbot(normal)",
+    Desc = "Aimbot(normal)",
+    Locked = false,
+    Callback = function()
+        UserInputService.InputBegan:Connect(function(input, gp)
+        	if gp then return end
+        	if input.KeyCode == Enum.KeyCode.LeftControl then
+        		aimEnabled = not aimEnabled
+        	end
+        end)
+
+        local function HasLineOfSight(targetPart)
+        	if not LOS_CHECK then
+        		return true
+        	end
+
+        	local origin = camera.CFrame.Position
+        	local direction = (targetPart.Position - origin)
+
+        	local params = RaycastParams.new()
+        	params.FilterType = Enum.RaycastFilterType.Blacklist
+        	params.FilterDescendantsInstances = {player.Character}
+
+        	local result = workspace:Raycast(origin, direction, params)
+
+        	if result then
+        		return result.Instance:IsDescendantOf(targetPart.Parent)
+        	end
+
+        	return false
+        end
+
+        local function GetClosestTarget()
+        	local closest = nil
+        	local shortest = math.huge
+        	local center = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+
+        	for _, plr in pairs(Players:GetPlayers()) do
+        		if plr ~= player and plr.Character then
+        			local head = plr.Character:FindFirstChild("Head")
+        			local humanoid = plr.Character:FindFirstChild("Humanoid")
+
+        			if head and humanoid and humanoid.Health > 0 then
+        				local dist3D = (head.Position - camera.CFrame.Position).Magnitude
+        				if dist3D <= MAX_DISTANCE then
+
+        					local screenPos, onScreen = camera:WorldToViewportPoint(head.Position)
+        					if onScreen then
+        						local dist2D = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+        						if dist2D < AIM_RADIUS and dist2D < shortest then
+        							if HasLineOfSight(head) then
+        								shortest = dist2D
+        								closest = head
+        							end
+        						end
+        					end
+        				end
+        			end
+        		end
+        	end
+
+        	return closest, shortest
+        end
+
+        local function ApplyAimAssist()
+        	if not aimEnabled then
+        		return
+        	end
+
+        	local target, screenDistance = GetClosestTarget()
+        	if not target then
+        		return
+        	end
+
+        	local camPos = camera.CFrame.Position
+        	local desired = CFrame.lookAt(camPos, target.Position)
+
+        	local current = camera.CFrame
+        	local delta = current:ToObjectSpace(desired)
+
+        	local pitch, yaw, _ = delta:ToOrientation()
+
+           	local strength = BASE_STRENGTH
+        	if screenDistance < 35 then
+        		strength = MAX_STRENGTH
+        	elseif screenDistance < 80 then
+        		strength = (BASE_STRENGTH + MAX_STRENGTH) / 2
+        	end
+
+        	camera.CFrame = current * CFrame.Angles(
+        		pitch * strength,
+        		yaw * strength,
+        		0
+        	)
+        end
+
+        RunService.RenderStepped:Connect(function()
+        	ApplyAimAssist()
+        end)
+
+    end
+})
+
